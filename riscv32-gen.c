@@ -672,70 +672,107 @@ static void gen_bounds_epilog( void )
 
 static void reg_pass_rec( CType *type, int *rc, int *fieldofs, int ofs )
 {
+    /*
+     * prc[0] the number of required registers,
+     *        -1 means argument can't be stored in register
+     * prc[1/2] the type of first/second register
+     *
+     * fieldofs[0] not used
+     * fieldofs[1/2] [3:0] is type, other is offset
+     */
     int c_type = type->t & VT_BTYPE;
     if( c_type == VT_STRUCT ) {
         Sym *f;
-        if( type->ref->type.t == VT_UNION )
+        if( type->ref->type.t == VT_UNION ) {
             rc[ 0 ] = -1;
-        else
+        }
+        else {
             for( f = type->ref->next; f; f = f->next )
                 reg_pass_rec( &f->type, rc, fieldofs, ofs + f->c );
+        }
     }
     else if( type->t & VT_ARRAY ) {
-        if( type->ref->c < 0 || type->ref->c > 2 )
+        if( type->ref->c < 0 || type->ref->c > 2 ) {
             rc[ 0 ] = -1;
+        }
         else {
             int a, sz = type_size( &type->ref->type, &a );
             reg_pass_rec( &type->ref->type, rc, fieldofs, ofs );
-            if( rc[ 0 ] > 2 || ( rc[ 0 ] == 2 && type->ref->c > 1 ) )
+            if( rc[ 0 ] > 2 || ( rc[ 0 ] == 2 && type->ref->c > 1 ) ) {
                 rc[ 0 ] = -1;
+            }
             else if( type->ref->c == 2 && rc[ 0 ] && rc[ 1 ] == RC_FLOAT ) {
                 rc[ ++rc[ 0 ] ] = RC_FLOAT;
-                fieldofs[ rc[ 0 ] ] = ( ( ofs + sz ) << 4 ) | ( type->ref->type.t & VT_BTYPE );
+                fieldofs[ rc[ 0 ] ] = ( ( ofs + sz ) << 4 ) 
+                                    | ( type->ref->type.t & VT_BTYPE );
             }
-            else if( type->ref->c == 2 )
+            else if( type->ref->c == 2 ) {
                 rc[ 0 ] = -1;
+            }
         }
     }
-    else if( rc[ 0 ] == 2 || rc[ 0 ] < 0 || c_type == VT_LDOUBLE || c_type == VT_LLONG )
+    // 2x registers filled, already punting, or 2x register int type
+    else if( rc[ 0 ] == 2 || rc[ 0 ] < 0 || c_type == VT_LLONG ) {
         rc[ 0 ] = -1;
+    }
+    // handle single parameter and floating point 
     else if( !rc[ 0 ] || rc[ 1 ] == RC_FLOAT || is_float( c_type ) ) {
         if ( c_type == VT_LDOUBLE ) {
             rc [ 0 ] = -1;
         }
+        // doubles get stored in 2x registers
         else if (c_type == VT_DOUBLE) {
             rc[ 0 ] = 2;
             rc[ 1 ] = rc[ 2 ] = RC_FLOAT;
+            // set the offset and type of 1st and 2nd register
+            // [3:0] is type [31:4] is offset
+            fieldofs[ 1 ] = (  ofs         << 4 ) | VT_DOUBLE;
+            fieldofs[ 2 ] = ( (ofs + XLEN) << 4 ) | VT_DOUBLE;
         }
+        // single register parameter
         else {
             rc[ ++rc[ 0 ] ] = is_float( c_type ) ? RC_FLOAT : RC_INT;
+
+            fieldofs[ rc[ 0 ] ] = ( ofs << 4 )
+                                | ( c_type == VT_PTR ? VT_INT : c_type );
         }
-        // [3:0] is type [31:4] is offset
-        fieldofs[ rc[ 0 ] ] = ( ofs << 4 )
-                            | ( c_type == VT_PTR ? VT_LONG : c_type );
     }
-    else
+    // default is to punt
+    else {
         rc[ 0 ] = -1;
+    }
 }
 
 static void reg_pass( CType *type, int *prc, int *fieldofs, int named )
 {
     /*
-     * prc[0] the number of required registers, -1 means argument can't be stroed in register
+     * prc[0] the number of required registers,
+     *        -1 means argument can't be stored in register
      * prc[1/2] the type of first/second register
-     */
-    prc[ 0 ] = 0;
-    /*
+     *
      * fieldofs[0] not used
      * fieldofs[1/2] [3:0] is type, other is offset
      */
+
+    // clear prc and fieldoffs
+    for( int i = 0; i < 3; ++i ) {
+        prc[ i ]      = 0;
+        fieldofs[ i ] = 0;
+    }
     reg_pass_rec( type, prc, fieldofs, 0 );
     if( prc[ 0 ] <= 0 || !named ) {
         int align, size = type_size( type, &align );
         prc[ 0 ] = ( size + 3 ) >> 2;
+        assert( size <= 2*XLEN ); // We can't handle more than 8 bytes
         prc[ 1 ] = prc[ 2 ] = RC_INT;
-        fieldofs[ 1 ] = ( 0 << 4 ) | ( size <= 1 ? VT_BYTE : size <= 2 ? VT_SHORT : VT_INT );
-        fieldofs[ 2 ] = ( 8 << 4 ) | ( size <= 5 ? VT_BYTE : size <= 6 ? VT_SHORT : VT_INT );
+        fieldofs[ 1 ] = ( 0 << 4 )
+                      | (  size <= 1 ? VT_BYTE
+                         : size <= 2 ? VT_SHORT
+                                     : VT_INT );
+        fieldofs[ 2 ] = ( 4 << 4 )
+                      | (  size <= 5 ? VT_BYTE
+                         : size <= 6 ? VT_SHORT
+                                     : VT_INT );
     }
 }
 
