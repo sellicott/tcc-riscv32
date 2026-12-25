@@ -218,7 +218,7 @@ void relocate( TCCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr, addr_t
             off64 = val - addr;
             if( ( off64 + ( 1 << 12 ) ) & ~(uint64_t)0x1ffe )
                 tcc_error_noabort( "R_RISCV_BRANCH relocation failed"
-                           " (val=%lx, addr=%lx)",
+                    " (val=%lx, addr=%lx)",
                     (long)val, (long)addr );
             // off32 = off64 >> 1;
             off32 = off64;
@@ -227,12 +227,12 @@ void relocate( TCCState *s1, ElfW_Rel *rel, int type, unsigned char *ptr, addr_t
                                 ( ( off32 & 0x400 ) >> 3 ) );
             return;
         case R_RISCV_JAL:
-            off64 = val - addr;
-            if( ( off64 + ( 1 << 21 ) ) & ~( ( (uint64_t)1 << 22 ) - 2 ) )
-                tcc_error_noabort( "R_RISCV_JAL relocation failed"
-                           " (val=%lx, addr=%lx)",
+            /* Keep the biased displacement in the RV32 address width. */
+            off32 = val - addr;
+            if( ( off32 + ( 1U << 20 ) ) & ~( ( 1U << 21 ) - 2 ) )
+                tcc_error( "R_RISCV_JAL relocation failed"
+                    " (val=%lx, addr=%lx)",
                     (long)val, (long)addr );
-            off32 = off64;
             write32le( ptr, ( read32le( ptr ) & 0xfff ) | ( ( ( off32 >> 12 ) & 0xff ) << 12 ) |
                                 ( ( ( off32 >> 11 ) & 1 ) << 20 ) |
                                 ( ( ( off32 >> 1 ) & 0x3ff ) << 21 ) |
