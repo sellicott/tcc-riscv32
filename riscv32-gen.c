@@ -304,9 +304,9 @@ static void load_lvalue( int r, SValue *sv )
         size = align = 4;
     }
 
-    if (is_float(stack_type)){
-        printf("[load_lvalue]: floating point type %d, size %d\n", stack_type, size);
-    }
+    //if (is_float(stack_type)){
+    //    printf("[load_lvalue]: floating point type %d, size %d\n", stack_type, size);
+    //}
 
     // offset is on the stack
     if( masked_stack_reg == VT_LOCAL || ( stack_reg & VT_SYM ) ) {
@@ -524,9 +524,9 @@ ST_FUNC void store( int r, SValue *sv )
     if (stack_type == VT_DOUBLE || stack_type == VT_LLONG) {
         size = align = 4;
     }
-    if (is_float(stack_type)){
-        printf("[store]: floating point type %d, size %d\n", stack_type, size);
-    }
+    //if (is_float(stack_type)){
+    //    printf("[store]: floating point type %d, size %d\n", stack_type, size);
+    //}
 
     // sv should be a pointer
     assert( stack_reg & VT_LVAL );
@@ -1729,15 +1729,15 @@ ST_FUNC void gen_opf(int op) {
     switch (type) {
         case VT_FLOAT:
             float_type = 0;
-            printf("[gen_opf]: type = float\n");
+            //printf("[gen_opf]: type = float\n");
             break;
         case VT_DOUBLE:
             float_type = 1;
-            printf("[gen_opf]: type = double\n");
+            //printf("[gen_opf]: type = double\n");
             break;
         case VT_LDOUBLE:
             float_type = 2;
-            printf("[gen_opf]: type = long double\n");
+            //printf("[gen_opf]: type = long double\n");
             break;
         default:
             tcc_error("unsuported floating point type: %d", type);
