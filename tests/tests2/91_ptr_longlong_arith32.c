@@ -45,7 +45,7 @@ int main( void )
     printf( "c = \"%llx\", ", c );
     printf( "d = \"%llx\", ", d );
     printf( "e = \"%llx\"\n", e );
-    printf( "c = \"%llx\", d = \"%llx\", e = \"%llx\"\n\n", c, d, e );
+    printf( "c = \"%llx\", d = \"%llx\", e = \"%llx\"\n", c, d, e );
 
     return 0;
 }
