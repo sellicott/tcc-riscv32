@@ -195,6 +195,7 @@ TRIPLET-x86_64 ?= x86_64-linux-gnu
 TRIPLET-arm ?= arm-linux-gnueabi
 TRIPLET-arm64 ?= aarch64-linux-gnu
 TRIPLET-riscv64 ?= riscv64-linux-gnu
+TRIPLET-riscv32 ?= riscv32-linux-gnu
 MARCH-i386 ?= i386-linux-gnu
 MARCH-$T ?= $(TRIPLET-$T)
 TR = $(if $(TRIPLET-$T),$T,ignored)
