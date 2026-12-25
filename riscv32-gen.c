@@ -622,6 +622,7 @@ static void gen_bounds_epilog( void )
 static void reg_pass_rec( CType *type, int *rc, int *fieldofs, int ofs )
 {
     int t = type->t & VT_BTYPE;
+    // Composite struct type
     if( t == VT_STRUCT ) {
         Sym *f;
         if( type->ref->type.t == VT_UNION )
@@ -630,6 +631,7 @@ static void reg_pass_rec( CType *type, int *rc, int *fieldofs, int ofs )
             for( f = type->ref->next; f; f = f->next )
                 reg_pass_rec( &f->type, rc, fieldofs, ofs + f->c );
     }
+    // Composite array type
     else if( type->t & VT_ARRAY ) {
         if( type->ref->c < 0 || type->ref->c > 2 )
             rc[ 0 ] = -1;
@@ -646,16 +648,19 @@ static void reg_pass_rec( CType *type, int *rc, int *fieldofs, int ofs )
                 rc[ 0 ] = -1;
         }
     }
+    // case if single type argument can't fit into one register
     else if( rc[ 0 ] == 2     || rc[ 0 ] < 0
            || t == VT_LDOUBLE || t == VT_LLONG )
         rc[ 0 ] = -1;
+    // handle single argument (rc[0] == 0) that fits into one register
     else if( !rc[ 0 ] || rc[ 1 ] == RC_FLOAT || is_float( type->t ) ) {
         rc[ ++rc[ 0 ] ] = is_float( type->t ) ? RC_FLOAT : RC_INT;
         // [3:0] is type [31:4] is offset
         fieldofs[ rc[ 0 ] ] = ( ofs << 4 )
                             | ( t == VT_PTR
-                                   ? VT_INT : type->t & VT_BTYPE );
+                                   ? VT_INT : t );
     }
+    // default case we give up
     else
         rc[ 0 ] = -1;
 }
