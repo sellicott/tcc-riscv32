@@ -469,6 +469,11 @@ ST_FUNC void store( int r, SValue *sv )
     if( stack_type == VT_LDOUBLE ) {
         size = align = 8;
     }
+    if( stack_type == VT_LLONG && !is_freg( r ) ) {
+        // the generic code generator should handle splitting 64-bit values
+        // into 4-byte chunks.
+        size = align = 4;
+    }
     if( stack_type == VT_STRUCT ) {
         tcc_error( "unimp: store(struct)" );
     }
@@ -616,7 +621,8 @@ static void gen_bounds_epilog( void )
 
 static void reg_pass_rec( CType *type, int *rc, int *fieldofs, int ofs )
 {
-    if( ( type->t & VT_BTYPE ) == VT_STRUCT ) {
+    int t = type->t & VT_BTYPE;
+    if( t == VT_STRUCT ) {
         Sym *f;
         if( type->ref->type.t == VT_UNION )
             rc[ 0 ] = -1;
@@ -640,13 +646,15 @@ static void reg_pass_rec( CType *type, int *rc, int *fieldofs, int ofs )
                 rc[ 0 ] = -1;
         }
     }
-    else if( rc[ 0 ] == 2 || rc[ 0 ] < 0 || ( type->t & VT_BTYPE ) == VT_LDOUBLE )
+    else if( rc[ 0 ] == 2     || rc[ 0 ] < 0
+           || t == VT_LDOUBLE || t == VT_LLONG )
         rc[ 0 ] = -1;
     else if( !rc[ 0 ] || rc[ 1 ] == RC_FLOAT || is_float( type->t ) ) {
         rc[ ++rc[ 0 ] ] = is_float( type->t ) ? RC_FLOAT : RC_INT;
-        fieldofs[ rc[ 0 ] ] = // [3:0] is type [31:4] is offset // FIXME: ptr is not longlong on
-                              // rv32
-            ( ofs << 4 ) | ( ( type->t & VT_BTYPE ) == VT_PTR ? VT_LLONG : type->t & VT_BTYPE );
+        // [3:0] is type [31:4] is offset
+        fieldofs[ rc[ 0 ] ] = ( ofs << 4 )
+                            | ( t == VT_PTR
+                                   ? VT_INT : type->t & VT_BTYPE );
     }
     else
         rc[ 0 ] = -1;
@@ -659,6 +667,8 @@ static void reg_pass( CType *type, int *prc, int *fieldofs, int named )
      * prc[1/2] the type of first/second register
      */
     prc[ 0 ] = 0;
+    prc[ 1 ] = 0;
+    prc[ 2 ] = 0;
     /*
      * fieldofs[0] not used
      * fieldofs[1/2] [3:0] is type, other is offset
@@ -667,10 +677,10 @@ static void reg_pass( CType *type, int *prc, int *fieldofs, int named )
     if( prc[ 0 ] <= 0 || !named ) {
         int align, size = type_size( type, &align );
         prc[ 0 ] = ( size + 3 ) >> 2;
-        assert( size <= 8 ); // We can't handle more than 8 bytes
+        assert( size <= 2*XLEN ); // We can't handle more than 8 bytes
         prc[ 1 ] = prc[ 2 ] = RC_INT;
         fieldofs[ 1 ] = ( 0 << 4 ) | ( size <= 1 ? VT_BYTE : size <= 2 ? VT_SHORT : VT_INT );
-        fieldofs[ 2 ] = ( 8 << 4 ) | ( size <= 5 ? VT_BYTE : size <= 6 ? VT_SHORT : VT_INT );
+        fieldofs[ 2 ] = ( 4 << 4 ) | ( size <= 5 ? VT_BYTE : size <= 6 ? VT_SHORT : VT_INT );
     }
 }
 
@@ -696,8 +706,10 @@ ST_FUNC void gfunc_call( int nb_args )
     for( i = 0; i < nb_args; i++ ) {
         int nregs, byref = 0, tempofs;
         int prc[ 3 ], fieldofs[ 3 ];
+        int print_type;
         sv = &vtop[ 1 + i - nb_args ];
         sv->type.t &= ~VT_ARRAY; // XXX this should be done in tccgen.c
+        print_type = sv->type.t & VT_BTYPE;
         size = type_size( &sv->type, &align );
         if( size > 2 * PTR_SIZE ) {
             align = ( align < XLEN ) ? align : XLEN;
@@ -706,6 +718,9 @@ ST_FUNC void gfunc_call( int nb_args )
             tempspace += size;
             size = align = PTR_SIZE;
             byref = 64 | ( tempofs << 7 );
+        }
+        if (print_type == VT_LLONG) {
+            printf("[gfunc_call] long long argument %d\n", i);
         }
         reg_pass( &sv->type, prc, fieldofs, sa != NULL ); // is sa!= 0 means 'last argument' ?
         if( !sa && align == 2 * XLEN && size <= 2 * XLEN ) {
@@ -1003,7 +1018,7 @@ ST_FUNC void gfunc_prolog( Sym *func_sym )
         for( ; areg[ 0 ] < 8; areg[ 0 ]++ ) {
             num_va_regs++;
             // ES(0x23, 2, 8, 10 + areg[0], -8 + num_va_regs * 8); // sw aX, loc(s0)
-            emit_SW( s0, ireg( areg[ 0 ] ), -8 + num_va_regs * 8 );
+            emit_SW( s0, ireg( areg[ 0 ] ), (num_va_regs - 1) * XLEN );
         }
     }
 #ifdef CONFIG_TCC_BCHECK
